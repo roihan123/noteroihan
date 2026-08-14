@@ -14,6 +14,8 @@ declare global {
       pasteImage: () => Promise<string | null>
       updateChannel: (id: number, name: string) => Promise<any>
       deleteChannel: (id: number) => Promise<any>
+      getServers: () => Promise<any[]>
+      createServer: (name: string) => Promise<any>
     }
   }
 }

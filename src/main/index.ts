@@ -19,7 +19,8 @@ function createWindow(): void {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: false,
+      webSecurity: false
     }
   })
 
@@ -200,6 +201,26 @@ app.whenReady().then(() => {
     });
   });
   
+  // 11. Fetch all servers (folders)
+  ipcMain.handle('get-servers', async () => {
+    return new Promise((resolve, reject) => {
+      db.all(`SELECT * FROM servers`, [], (err, rows) => {
+        if (err) reject(err);
+        else resolve(rows);
+      });
+    });
+  });
+
+  // 12. Create a new server
+  ipcMain.handle('create-server', async (event, name: string) => {
+    return new Promise((resolve, reject) => {
+      db.run(`INSERT INTO servers (name) VALUES (?)`, [name], function (err) {
+        if (err) reject(err);
+        else resolve({ id: this.lastID, name, icon: null });
+      });
+    });
+  });
+
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 

@@ -14,6 +14,8 @@ const api = {
   deleteNote: (id: number) => ipcRenderer.invoke('delete-note', id),
   pasteImage: () => ipcRenderer.invoke('paste-image'),
   updateChannel: (id: number, name: string) => ipcRenderer.invoke('update-channel', id, name),
+  getServers: () => ipcRenderer.invoke('get-servers'),
+  createServer: (name: string) => ipcRenderer.invoke('create-server', name),
   deleteChannel: (id: number) => ipcRenderer.invoke('delete-channel', id)
 }
 

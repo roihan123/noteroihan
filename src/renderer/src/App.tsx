@@ -1,4 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import iconEdit from './assets/icon-edit.png';
+import iconDelete from './assets/icon-delete.png';
+import iconSettings from './assets/icon-settings.png';
+import iconSearch from './assets/icon-search.png';
+import statusOnline from './assets/status-online.png';
+import statusIdle from './assets/status-idle.png';
+import statusDnd from './assets/status-dnd.png';
 
 interface Note {
   id: number;
@@ -14,9 +21,17 @@ interface Channel {
   name: string;
 }
 
+interface Server {
+  id: number;
+  name: string;
+}
+
 export default function App() {
   // Hardcoded server ID to 1 for now (we'll make Servers dynamic later)
-  const [activeServerId] = useState<number>(1);
+const [servers, setServers] = useState<Server[]>([]);
+const [activeServer, setActiveServer] = useState<Server | null>(null);
+const [isCreatingServer, setIsCreatingServer] = useState(false);
+const [newServerName, setNewServerName] = useState('');
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [userStatus, setUserStatus] = useState('Online');
@@ -37,42 +52,65 @@ export default function App() {
     if (searchQuery.trim() === '') return true; // Show all if search is empty
     return note.content.toLowerCase().includes(searchQuery.toLowerCase());
   });
-
+  const [appTheme, setAppTheme] = useState(() => localStorage.getItem('appTheme') || 'dark');
+  const getThemeClasses = () => {
+    if (appTheme === 'black') return 'bg-black text-gray-200';
+    if (appTheme === 'light') return 'bg-gray-100 text-gray-900';
+   return 'bg-[#313338] text-gray-100'; 
+  };
+  // Auto-scroll reference
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Function to smoothly scroll to the bottom
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+  // Trigger the scroll whenever the notes change (like when you send a message or switch channels)
   useEffect(() => {
-    localStorage.setItem('appFontSize', appFontSize);
-    localStorage.setItem('accentColor', accentColor);
-  }, [appFontSize, accentColor]);
+    scrollToBottom();
+  }, [filteredNotes]);
 
-  // 1. Fetch channels when the app loads
-  useEffect(() => {
-    const fetchChannels = async () => {
-      try {
-        const fetchedChannels = await window.api.getChannels(activeServerId);
-        setChannels(fetchedChannels);
-        // Automatically select the first channel if it exists
-        if (fetchedChannels.length > 0) {
-          setActiveChannel(fetchedChannels[0]);
-        }
-      } catch (error) {
-        console.error("Failed to fetch channels:", error);
+useEffect(() => {
+  localStorage.setItem('appFontSize', appFontSize);
+  localStorage.setItem('accentColor', accentColor);
+  localStorage.setItem('appTheme', appTheme);
+}, [appFontSize, accentColor, appTheme]);
+
+// 1. Fetch servers on load
+useEffect(() => {
+  const initServers = async () => {
+    try {
+      const fetchedServers = await window.api.getServers();
+      if (fetchedServers.length === 0) {
+        // Create a default server if none exist
+        const defaultServer = await window.api.createServer('Home');
+        setServers([defaultServer]);
+        setActiveServer(defaultServer);
+      } else {
+        setServers(fetchedServers);
+        setActiveServer(fetchedServers[0]);
       }
-    };
-    fetchChannels();
-  }, [activeServerId]);
+    } catch (error) {
+      console.error("Failed to fetch servers:", error);
+    }
+  };
+  initServers();
+}, []);
 
-  // 2. Fetch notes whenever the active channel changes
-  useEffect(() => {
-    const fetchNotes = async () => {
-      if (!activeChannel) return;
-      try {
-        const fetchedNotes = await window.api.getNotes(activeChannel.id);
-        setNotes(fetchedNotes);
-      } catch (error) {
-        console.error("Failed to fetch notes:", error);
-      }
-    };
-    fetchNotes();
-  }, [activeChannel]);
+// 2. Fetch channels whenever the active server changes
+useEffect(() => {
+  const fetchChannels = async () => {
+    if (!activeServer) return;
+    try {
+      const fetchedChannels = await window.api.getChannels(activeServer.id);
+      setChannels(fetchedChannels);
+      if (fetchedChannels.length > 0) setActiveChannel(fetchedChannels[0]);
+      else setActiveChannel(null); // Clear active channel if server has none
+    } catch (error) {
+      console.error("Failed to fetch channels:", error);
+    }
+  };
+  fetchChannels();
+}, [activeServer]);
 
   // 3. Handle saving a note
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -106,9 +144,14 @@ export default function App() {
   // 4. Handle creating a new channel (React Native way)
   const confirmCreateChannel = async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && newChannelName.trim() !== "") {
+      if (!activeChannel) {
+        console.error("No active channel selected.");
+        return;
+      }
+
       try {
         const formattedName = newChannelName.trim().toLowerCase().replace(/\s+/g, '-');
-        const newChannel = await window.api.createChannel(activeServerId, formattedName);
+        const newChannel = await window.api.createChannel(activeChannel.id, formattedName);
         
         setChannels((prev) => [...prev, newChannel]);
         setActiveChannel(newChannel);
@@ -197,15 +240,79 @@ const handleDeleteChannel = async (id: number) => {
   }
 };
 
+const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === 'Enter' && newServerName.trim() !== '') {
+    try {
+      const newServer = await window.api.createServer(newServerName.trim());
+      setServers((prev) => [...prev, newServer]);
+      setActiveServer(newServer);
+      setIsCreatingServer(false);
+      setNewServerName('');
+    } catch (error) {
+      console.error("Failed to create server:", error);
+    }
+  } else if (e.key === 'Escape') {
+    setIsCreatingServer(false);
+    setNewServerName('');
+  }
+};
+
   return (
-    <div className="flex h-screen bg-[#313338] text-gray-100 font-sans relative" style={{ fontSize: appFontSize }}>
+    <div className={`flex h-screen font-sans relative ${getThemeClasses()}`} style={{ fontSize: appFontSize }}>
       
-      {/* COLUMN 1: Servers */}
-      <div className="w-[72px] bg-[#1E1F22] flex flex-col items-center py-3">
-        <div className="w-12 h-12 bg-[#5865F2] rounded-2xl flex items-center justify-center font-bold cursor-pointer">
-          H
+{/* COLUMN 1: Servers */}
+      <div className="w-[72px] bg-[#1E1F22] flex flex-col items-center py-3 space-y-2 overflow-y-auto">
+        
+        {servers.map((server) => (
+          <div 
+            key={server.id}
+            onClick={() => setActiveServer(server)}
+            className={`w-12 h-12 rounded-[24px] flex items-center justify-center font-bold cursor-pointer transition-all duration-200 ${
+              activeServer?.id === server.id 
+                ? 'rounded-xl text-white' 
+                : 'bg-[#313338] text-gray-400 hover:text-white hover:rounded-xl'
+            }`}
+            style={{ backgroundColor: activeServer?.id === server.id ? accentColor : undefined }}
+            title={server.name}
+          >
+            {server.name.charAt(0).toUpperCase()}
+          </div>
+        ))}
+        
+        <div className="w-8 h-[2px] bg-[#2B2D31] rounded my-2"></div>
+        
+        {/* Add Server Button */}
+        <div 
+          onClick={() => setIsCreatingServer(true)}
+          className="w-12 h-12 rounded-[24px] bg-[#313338] text-green-500 hover:bg-green-500 hover:text-white flex items-center justify-center text-2xl cursor-pointer transition-all duration-200 hover:rounded-xl"
+          title="Add a Folder"
+        >
+          +
         </div>
       </div>
+
+      {/* NEW SERVER POP-UP OVERLAY */}
+      {isCreatingServer && (
+        <div className="absolute inset-0 bg-black/70 z-50 flex items-center justify-center">
+          <div className="bg-[#313338] p-6 rounded-lg shadow-xl w-96 text-center animate-in zoom-in-95">
+            <h2 className="text-white text-2xl font-bold mb-2">Create Your Server</h2>
+            <p className="text-gray-400 text-sm mb-6">Give your new folder a name. You can use this to separate school, gaming, or personal notes.</p>
+            <div className="text-left">
+              <label className="text-xs font-bold text-gray-300 uppercase mb-2 block">Server Name</label>
+              <input 
+                autoFocus
+                type="text"
+                value={newServerName}
+                onChange={(e) => setNewServerName(e.target.value)}
+                onKeyDown={confirmCreateServer}
+                className="w-full bg-[#1E1F22] text-gray-200 p-2 rounded outline-none border border-black focus:border-blue-500 transition-colors"
+                placeholder="My Awesome Server"
+              />
+            </div>
+            <p className="text-gray-500 text-xs mt-4">Press <span className="font-bold">Enter</span> to create, or <span className="font-bold">Escape</span> to cancel.</p>
+          </div>
+        </div>
+      )}
 
       {/* COLUMN 2: Channels */}
       <div className="w-60 bg-[#2B2D31] flex flex-col border-r border-gray-800">
@@ -275,14 +382,14 @@ const handleDeleteChannel = async (id: number) => {
                       className="text-gray-400 hover:text-gray-200 transition-colors" 
                       title="Edit Channel"
                     >
-                      ✏️
+                    <img src={iconEdit} alt="Edit" className="w-4 h-4 opacity-70 hover:opacity-100 transition-opacity" />
                     </button>
                     <button 
                       onClick={(e) => { e.stopPropagation(); handleDeleteChannel(channel.id); }} 
                       className="text-red-400 hover:text-red-500 transition-colors" 
                       title="Delete Channel"
                     >
-                      🗑️
+                    <img src={iconDelete} alt="Delete" className="w-4 h-4 opacity-70 hover:opacity-100 transition-opacity" />
                     </button>
                   </div>
                 </>
@@ -302,26 +409,26 @@ const handleDeleteChannel = async (id: number) => {
                   onClick={() => { setUserStatus('Online'); setIsProfileMenuOpen(false); }}
                   className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
                 >
-                  <span className="mr-2 text-green-500 group-hover:text-white">🟢</span> Online
+                <img src={statusOnline} alt="Online" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Online
                 </div>
                 <div 
                   onClick={() => { setUserStatus('Idle'); setIsProfileMenuOpen(false); }}
                   className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
                 >
-                  <span className="mr-2 text-yellow-500 group-hover:text-white">🌙</span> Idle
+                <img src={statusIdle} alt="Idle" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Idle
                 </div>
                 <div 
                   onClick={() => { setUserStatus('Do Not Disturb'); setIsProfileMenuOpen(false); }}
                   className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
                 >
-                  <span className="mr-2 text-red-500 group-hover:text-white">🔴</span> Do Not Disturb
+                 <img src={statusDnd} alt="DND" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Do Not Disturb
                 </div>
                 <div className="h-px bg-[#2B2D31] my-1"></div>
                 <div 
                   onClick={() => { setIsProfileMenuOpen(false); setIsSettingsOpen(true); }}
                   className="px-2 py-1.5 text-gray-300 hover:bg-gray-700 hover:text-white rounded cursor-pointer transition-colors"
                 >
-                  ⚙️ App Settings
+                 <img src={iconSettings} alt="Settings" className="w-4 h-4 mr-2 opacity-70 group-hover:opacity-100" /> App Settings
                 </div>
               </div>
             </div>
@@ -351,16 +458,11 @@ const handleDeleteChannel = async (id: number) => {
               className="w-8 h-8 rounded text-gray-400 hover:bg-gray-700/50 hover:text-gray-200 flex items-center justify-center transition-all duration-200 hover:rotate-90"
               title="User Settings"
             >
-              ⚙️
+            <img src={iconSettings} alt="Settings" className="w-5 h-5 opacity-70" />
             </button>
           </div>
         </div>
-
-
         </div>
-
-          
-
       </div>
 
       {/* COLUMN 3: Notes & Input */}
@@ -381,7 +483,7 @@ const handleDeleteChannel = async (id: number) => {
           {/* Search Bar */}
           {activeChannel && (
             <div className="flex items-center bg-[#1E1F22] rounded text-sm px-2 py-1 border border-[#1E1F22] focus-within:border-blue-500 transition-colors shadow-inner">
-              <span className="text-gray-400 mr-2 text-xs">🔍</span>
+              <img src={iconSearch} alt="Search" className="w-4 h-4 mr-2 opacity-50" />
               <input 
                 type="text" 
                 placeholder="Search" 
@@ -416,7 +518,7 @@ const handleDeleteChannel = async (id: number) => {
                   <div className="flex items-baseline">
                     <span className="font-bold text-green-400 mr-2">Me</span>
                     <span className="text-xs text-gray-400">
-                      {new Date(note.timestamp).toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}
+                      {new Date(note.timestamp.replace(' ', 'T') + 'Z').toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}
                     </span>
                     {note.is_edited && <span className="text-[10px] text-gray-500 ml-2">(edited)</span>}
                   </div>
@@ -444,6 +546,7 @@ const handleDeleteChannel = async (id: number) => {
                       {renderMessageContent(note.content)}
                     </div>
                   )}
+
                 </div>
 
                 {/* Hover Actions Menu */}
@@ -454,20 +557,21 @@ const handleDeleteChannel = async (id: number) => {
                       className="px-2 py-1 text-gray-400 hover:bg-[#2B2D31] hover:text-gray-200 transition-colors"
                       title="Edit"
                     >
-                      ✏️
+                    <img src={iconEdit} alt="Edit" className="w-4 h-4 opacity-70 hover:opacity-100 transition-opacity" />
                     </button>
                     <button 
                       onClick={() => handleDeleteNote(note.id)}
                       className="px-2 py-1 text-red-400 hover:bg-red-500/20 hover:text-red-300 transition-colors"
                       title="Delete"
                     >
-                      🗑️
+                    <img src={iconDelete} alt="Delete" className="w-4 h-4 opacity-70 hover:opacity-100 transition-opacity" />
                     </button>
                   </div>
                 )}
               </div>
             ))
           )}
+          <div ref={messagesEndRef} /> {/* This div is used to scroll to the bottom */}
         </div>
 
         {/* Input Box */}
@@ -531,6 +635,21 @@ const handleDeleteChannel = async (id: number) => {
                 <option value="16px">Medium / Default (16px)</option>
                 <option value="20px">Large (20px)</option>
                 <option value="24px">Extra Large (24px)</option>
+              </select>
+            </div>
+
+            {/* Theme Setting */}
+            <div className="mb-8 border-b border-gray-700 pb-8">
+              <h3 className="text-gray-300 font-bold mb-2">App Theme</h3>
+              <p className="text-gray-400 text-sm mb-4">Change the background color of the app.</p>
+              <select 
+                value={appTheme} 
+                onChange={(e) => setAppTheme(e.target.value)}
+                className="bg-[#1E1F22] text-gray-200 p-2 rounded outline-none border border-gray-900 w-64"
+              >
+                <option value="dark">Dark (Discord Default)</option>
+                <option value="black">AMOLED Black</option>
+                <option value="light">Light Mode</option>
               </select>
             </div>
 
