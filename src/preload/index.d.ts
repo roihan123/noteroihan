@@ -11,6 +11,9 @@ declare global {
       selectFile: () => Promise<string | null>
       updateNote: (id: number, content: string) => Promise<any>
       deleteNote: (id: number) => Promise<any>
+      pasteImage: () => Promise<string | null>
+      updateChannel: (id: number, name: string) => Promise<any>
+      deleteChannel: (id: number) => Promise<any>
     }
   }
 }

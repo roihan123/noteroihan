@@ -1,9 +1,11 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron';
+import { app, shell, BrowserWindow, ipcMain, dialog, clipboard } from 'electron';
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import './database';
 import db from './database';
+import fs from 'fs';
+import path from 'path';
 
 
 function createWindow(): void {
@@ -12,6 +14,7 @@ function createWindow(): void {
     width: 900,
     height: 670,
     show: false,
+    title: 'Noteroihan',
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
@@ -147,6 +150,56 @@ app.whenReady().then(() => {
     });
   });
 
+  // 8. Save image from clipboard when pasting
+  ipcMain.handle('paste-image', async () => {
+    const image = clipboard.readImage();
+    
+    // Check if there is actually an image copied to the clipboard
+    if (image.isEmpty()) {
+      return null; 
+    }
+
+    // Create a unique filename and save it to your hidden app folder
+    const fileName = `pasted_image_${Date.now()}.png`;
+    const savePath = path.join(app.getPath('userData'), fileName);
+    
+    fs.writeFileSync(savePath, image.toPNG());
+    
+    // Return the safe browser URL format
+    return `file://${savePath.replace(/\\/g, '/')}`;
+  });
+
+  // 9. Update a channel name
+  ipcMain.handle('update-channel', async (event, id: number, name: string) => {
+    return new Promise((resolve, reject) => {
+      db.run(
+        `UPDATE channels SET name = ? WHERE id = ?`,
+        [name, id],
+        function (err) {
+          if (err) reject(err);
+          else resolve({ success: true });
+        }
+      );
+    });
+  });
+
+  // 10. Delete a channel (and its notes!)
+  ipcMain.handle('delete-channel', async (event, id: number) => {
+    return new Promise((resolve, reject) => {
+      // First, delete all notes associated with this channel
+      db.run(`DELETE FROM notes WHERE channel_id = ?`, [id], (err) => {
+        if (err) reject(err);
+        else {
+          // Then, delete the channel itself
+          db.run(`DELETE FROM channels WHERE id = ?`, [id], function (err) {
+            if (err) reject(err);
+            else resolve({ success: true });
+          });
+        }
+      });
+    });
+  });
+  
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 

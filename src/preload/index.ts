@@ -11,7 +11,10 @@ const api = {
   selectFile: () => ipcRenderer.invoke('select-file'),
   // Inside your api object:
   updateNote: (id: number, content: string) => ipcRenderer.invoke('update-note', id, content),
-  deleteNote: (id: number) => ipcRenderer.invoke('delete-note', id)
+  deleteNote: (id: number) => ipcRenderer.invoke('delete-note', id),
+  pasteImage: () => ipcRenderer.invoke('paste-image'),
+  updateChannel: (id: number, name: string) => ipcRenderer.invoke('update-channel', id, name),
+  deleteChannel: (id: number) => ipcRenderer.invoke('delete-channel', id)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

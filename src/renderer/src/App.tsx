@@ -18,7 +18,8 @@ export default function App() {
   // Hardcoded server ID to 1 for now (we'll make Servers dynamic later)
   const [activeServerId] = useState<number>(1);
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null);
-  
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [userStatus, setUserStatus] = useState('Online');
   const [channels, setChannels] = useState<Channel[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [inputText, setInputText] = useState('');
@@ -29,6 +30,13 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [appFontSize, setAppFontSize] = useState(() => localStorage.getItem('appFontSize') || '16px');
   const [accentColor, setAccentColor] = useState(() => localStorage.getItem('accentColor') || '#5865F2');
+  const [editingChannelId, setEditingChannelId] = useState<number | null>(null);
+  const [editChannelName, setEditChannelName] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const filteredNotes = notes.filter(note => {
+    if (searchQuery.trim() === '') return true; // Show all if search is empty
+    return note.content.toLowerCase().includes(searchQuery.toLowerCase());
+  });
 
   useEffect(() => {
     localStorage.setItem('appFontSize', appFontSize);
@@ -75,6 +83,22 @@ export default function App() {
         setInputText('');
       } catch (error) {
         console.error("Failed to save note:", error);
+      }
+    }
+  };
+
+  // Listen for Ctrl+V paste events
+  const handlePaste = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    // Check if the pasted data includes files/images
+    if (e.clipboardData.files.length > 0 || e.clipboardData.types.includes("Files")) {
+      try {
+        const imagePath = await window.api.pasteImage();
+        if (imagePath) {
+          // Instantly attach the image path to your chat box!
+          setInputText((prev) => prev + (prev ? ' ' : '') + imagePath);
+        }
+      } catch (error) {
+        console.error("Failed to paste image:", error);
       }
     }
   };
@@ -141,6 +165,38 @@ const handleSaveEdit = async (id: number) => {
   }
 };
 
+// 8. Handle saving a renamed channel
+const handleSaveChannel = async (id: number) => {
+  if (editChannelName.trim() === '') return;
+  try {
+    const formattedName = editChannelName.trim().toLowerCase().replace(/\s+/g, '-');
+    await window.api.updateChannel(id, formattedName);
+    setChannels((prev) => prev.map(ch => 
+      ch.id === id ? { ...ch, name: formattedName } : ch
+    ));
+    setEditingChannelId(null);
+  } catch (error) {
+    console.error("Failed to update channel:", error);
+  }
+};
+
+// 9. Handle deleting a channel
+const handleDeleteChannel = async (id: number) => {
+  if (window.confirm("Are you sure you want to delete this channel? ALL notes inside will be lost!")) {
+    try {
+      await window.api.deleteChannel(id);
+      setChannels((prev) => prev.filter(ch => ch.id !== id));
+      // If we deleted the channel we are currently looking at, unselect it
+      if (activeChannel?.id === id) {
+        setActiveChannel(null);
+        setNotes([]);
+      }
+    } catch (error) {
+      console.error("Failed to delete channel:", error);
+    }
+  }
+};
+
   return (
     <div className="flex h-screen bg-[#313338] text-gray-100 font-sans relative" style={{ fontSize: appFontSize }}>
       
@@ -177,35 +233,128 @@ const handleSaveEdit = async (id: number) => {
             </div>
           )}
 
-          {/* Your List of Channels */}
+{/* Your List of Channels */}
           {channels.map((channel) => (
             <div 
               key={channel.id}
               onClick={() => setActiveChannel(channel)}
-              className={`px-2 py-1 rounded cursor-pointer mb-1 flex items-center transition-colors ${
+              className={`group px-2 py-1.5 rounded cursor-pointer mb-1 flex items-center justify-between transition-all duration-200 ${
                 activeChannel?.id === channel.id 
-                  ? 'bg-gray-700/60 text-gray-100' 
-                  : 'text-gray-400 hover:bg-gray-700/30 hover:text-gray-200'
+                  ? 'bg-gray-700/60 text-gray-100 translate-x-1' 
+                  : 'text-gray-400 hover:bg-gray-700/30 hover:text-gray-200 hover:translate-x-1'
               }`}
             >
-              <span className="text-gray-400 text-xl mr-2">#</span> {channel.name}
+              {/* Toggle between normal view and edit input */}
+              {editingChannelId === channel.id ? (
+                <div className="flex items-center w-full">
+                  <span className="text-gray-500 text-xl mr-2">#</span>
+                  <input
+                    autoFocus
+                    type="text"
+                    value={editChannelName}
+                    onChange={(e) => setEditChannelName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSaveChannel(channel.id);
+                      if (e.key === 'Escape') setEditingChannelId(null);
+                    }}
+                    onBlur={() => setEditingChannelId(null)}
+                    className="bg-[#1E1F22] text-gray-200 outline-none w-full text-sm px-1 rounded border border-blue-500"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center overflow-hidden">
+                    <span className="text-gray-400 text-xl mr-2 flex-shrink-0">#</span> 
+                    <span className="truncate">{channel.name}</span>
+                  </div>
+                  
+                  {/* Hover Actions Menu */}
+                  <div className="hidden group-hover:flex items-center space-x-1 bg-[#2B2D31] pl-1 rounded">
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); setEditingChannelId(channel.id); setEditChannelName(channel.name); }} 
+                      className="text-gray-400 hover:text-gray-200 transition-colors" 
+                      title="Edit Channel"
+                    >
+                      ✏️
+                    </button>
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); handleDeleteChannel(channel.id); }} 
+                      className="text-red-400 hover:text-red-500 transition-colors" 
+                      title="Delete Channel"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ))}
 
-          <div className="h-14 bg-[#232428] mt-auto flex items-center px-2 shadow-inner">
-       <div className="w-8 h-8 rounded-full mr-2" style={{ backgroundColor: accentColor }}></div>
-       <div className="flex-1 flex flex-col">
-         <span className="text-sm font-bold text-gray-200 leading-tight">My Profile</span>
-         <span className="text-xs text-gray-400 leading-tight">Online</span>
-       </div>
-       <button 
-         onClick={() => setIsSettingsOpen(true)}
-         className="w-8 h-8 rounded text-gray-400 hover:bg-gray-700/50 hover:text-gray-200 flex items-center justify-center transition-colors"
-         title="User Settings"
-       >
-         ⚙️
-       </button>
-     </div>
+{/* PROFILE BAR & POP-UP MENU */}
+        <div className="relative mt-auto">
+          
+          {/* The Pop-up Menu */}
+          {isProfileMenuOpen && (
+            <div className="absolute bottom-16 left-2 w-56 bg-[#111214] rounded-lg shadow-2xl border border-[#1E1F22] p-2 z-50 transform origin-bottom-left transition-all duration-200 animate-in fade-in zoom-in-95">
+              <div className="px-2 py-1.5 text-xs font-bold text-gray-400 uppercase tracking-wider">Noteroihan User</div>
+              <div className="mt-1 space-y-1">
+                <div 
+                  onClick={() => { setUserStatus('Online'); setIsProfileMenuOpen(false); }}
+                  className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
+                >
+                  <span className="mr-2 text-green-500 group-hover:text-white">🟢</span> Online
+                </div>
+                <div 
+                  onClick={() => { setUserStatus('Idle'); setIsProfileMenuOpen(false); }}
+                  className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
+                >
+                  <span className="mr-2 text-yellow-500 group-hover:text-white">🌙</span> Idle
+                </div>
+                <div 
+                  onClick={() => { setUserStatus('Do Not Disturb'); setIsProfileMenuOpen(false); }}
+                  className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
+                >
+                  <span className="mr-2 text-red-500 group-hover:text-white">🔴</span> Do Not Disturb
+                </div>
+                <div className="h-px bg-[#2B2D31] my-1"></div>
+                <div 
+                  onClick={() => { setIsProfileMenuOpen(false); setIsSettingsOpen(true); }}
+                  className="px-2 py-1.5 text-gray-300 hover:bg-gray-700 hover:text-white rounded cursor-pointer transition-colors"
+                >
+                  ⚙️ App Settings
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* The Profile Bar (Clickable) */}
+          <div className="h-14 bg-[#232428] flex items-center px-2 shadow-inner group">
+            {/* Clickable Profile Area with hover effect */}
+            <div 
+              onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
+              className="flex-1 flex items-center p-1 -ml-1 rounded hover:bg-gray-700/50 cursor-pointer transition-colors"
+            >
+              <div className="relative w-8 h-8 mr-2">
+                <div className="w-full h-full rounded-full transition-transform duration-200 group-hover:scale-105" style={{ backgroundColor: accentColor }}></div>
+                {/* Tiny status indicator dot */}
+                <div className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-[#232428] rounded-full ${userStatus === 'Online' ? 'bg-green-500' : userStatus === 'Idle' ? 'bg-yellow-500' : 'bg-red-500'}`}></div>
+              </div>
+              <div className="flex-1 flex flex-col">
+                <span className="text-sm font-bold text-gray-200 leading-tight">My Profile</span>
+                <span className="text-[11px] text-gray-400 leading-tight">{userStatus}</span>
+              </div>
+            </div>
+            
+            {/* Settings Button with rotation animation */}
+            <button 
+              onClick={() => setIsSettingsOpen(true)}
+              className="w-8 h-8 rounded text-gray-400 hover:bg-gray-700/50 hover:text-gray-200 flex items-center justify-center transition-all duration-200 hover:rotate-90"
+              title="User Settings"
+            >
+              ⚙️
+            </button>
+          </div>
+        </div>
 
 
         </div>
@@ -216,26 +365,51 @@ const handleSaveEdit = async (id: number) => {
 
       {/* COLUMN 3: Notes & Input */}
       <div className="flex-1 flex flex-col bg-[#313338]">
-        {/* Header */}
-        <div className="h-12 border-b border-gray-800 flex items-center px-4 shadow-sm">
-          {activeChannel ? (
-            <>
-              <span className="text-gray-400 text-2xl mr-2">#</span>
-              <span className="font-bold">{activeChannel.name}</span>
-            </>
-          ) : (
-            <span className="text-gray-400 font-bold">No channel selected</span>
+{/* Header */}
+        <div className="h-12 border-b border-gray-800 flex items-center px-4 shadow-sm justify-between flex-shrink-0">
+          <div className="flex items-center">
+            {activeChannel ? (
+              <>
+                <span className="text-gray-400 text-2xl mr-2">#</span>
+                <span className="font-bold">{activeChannel.name}</span>
+              </>
+            ) : (
+              <span className="text-gray-400 font-bold">No channel selected</span>
+            )}
+          </div>
+
+          {/* Search Bar */}
+          {activeChannel && (
+            <div className="flex items-center bg-[#1E1F22] rounded text-sm px-2 py-1 border border-[#1E1F22] focus-within:border-blue-500 transition-colors shadow-inner">
+              <span className="text-gray-400 mr-2 text-xs">🔍</span>
+              <input 
+                type="text" 
+                placeholder="Search" 
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="bg-transparent outline-none text-gray-200 w-36 placeholder-gray-500"
+              />
+              {/* Clear Search Button */}
+              {searchQuery && (
+                <button 
+                  onClick={() => setSearchQuery('')} 
+                  className="text-gray-500 hover:text-gray-300 ml-1 font-bold"
+                >
+                  ×
+                </button>
+              )}
+            </div>
           )}
         </div>
 
         {/* Notes Area */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {notes.length === 0 ? (
+          {filteredNotes.length === 0 ? (
             <div className="text-gray-400 italic text-center mt-10">
-              {activeChannel ? "No notes yet. Be the first to type!" : "Create or select a channel to start taking notes."}
+              {searchQuery ? "No results found for your search." : (activeChannel ? "No notes yet. Be the first to type!" : "Create or select a channel to start taking notes.")}
             </div>
-          ) : ( 
-            notes.map((note) => (
+          ) : (
+            filteredNotes.map((note) => ( 
               <div key={note.id} className="flex group hover:bg-[#2E3035] p-2 rounded -mx-2 transition-colors relative">
                 <div className="w-10 h-10 rounded-full mr-4 flex-shrink-0" style={{ backgroundColor: accentColor }}></div>
                 <div className="flex-1">
@@ -311,6 +485,7 @@ const handleSaveEdit = async (id: number) => {
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
               disabled={!activeChannel}
               placeholder={activeChannel ? `Message #${activeChannel.name}` : 'Select a channel first'} 
               className="bg-transparent border-none outline-none text-gray-200 flex-1 disabled:opacity-50"
@@ -398,16 +573,25 @@ const renderMessageContent = (text: string) => {
             return (
               <div key={index} className="mt-2">
                 <a href={part} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline text-sm mb-1 block">{part}</a>
-                <img src={part} alt="attachment" className="max-w-md max-h-80 rounded-lg object-contain bg-gray-900 border border-gray-700" />
+                <img src={part} alt="attachment" className="max-w-md max-h-80 rounded-lg object-contain bg-[#1E1F22] border border-gray-800" />
               </div>
             );
           }
-          // Check if the link is a video or audio
-          if (part.match(/\.(mp4|webm|ogg|mp3|wav)$/i)) {
+          // Check if the link is a VIDEO
+          if (part.match(/\.(mp4|webm)$/i)) {
             return (
               <div key={index} className="mt-2">
                 <a href={part} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline text-sm mb-1 block">{part}</a>
-                <video src={part} controls className="max-w-md rounded-lg bg-black border border-gray-700"></video>
+                <video src={part} controls className="max-w-md rounded-lg bg-black border border-gray-800"></video>
+              </div>
+            );
+          }
+          // Check if the link is AUDIO
+          if (part.match(/\.(mp3|wav|ogg)$/i)) {
+            return (
+              <div key={index} className="mt-2 p-3 bg-[#2B2D31] rounded-lg border border-gray-800 inline-block">
+                <a href={part} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline text-sm mb-2 block">{part}</a>
+                <audio src={part} controls className="h-10"></audio>
               </div>
             );
           }

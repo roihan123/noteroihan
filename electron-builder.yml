@@ -1,4 +1,4 @@
-appId: com.electron.app
+appId: com.noteroihan.app
 productName: noteroihan
 directories:
   buildResources: build
