@@ -7,7 +7,11 @@ const api = {
   getNotes: (channelId: number) => ipcRenderer.invoke('get-notes', channelId),
   // New Channel APIs
   getChannels: (serverId: number) => ipcRenderer.invoke('get-channels', serverId),
-  createChannel: (serverId: number, name: string) => ipcRenderer.invoke('create-channel', serverId, name)
+  createChannel: (serverId: number, name: string) => ipcRenderer.invoke('create-channel', serverId, name),
+  selectFile: () => ipcRenderer.invoke('select-file'),
+  // Inside your api object:
+  updateNote: (id: number, content: string) => ipcRenderer.invoke('update-note', id, content),
+  deleteNote: (id: number) => ipcRenderer.invoke('delete-note', id)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

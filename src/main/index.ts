@@ -1,9 +1,10 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron';
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import './database';
 import db from './database';
+
 
 function createWindow(): void {
   // Create the browser window.
@@ -94,6 +95,53 @@ app.whenReady().then(() => {
         function (err) {
           if (err) reject(err);
           else resolve({ id: this.lastID, server_id: serverId, name, type: 'text' });
+        }
+      );
+    });
+  });
+
+  // 5. Open native file explorer to select a media file
+  ipcMain.handle('select-file', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      title: 'Attach a file to your note',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Media Files', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mp3', 'wav'] },
+        { name: 'All Files', extensions: ['*'] }
+      ]
+    });
+
+    if (canceled || filePaths.length === 0) {
+      return null;
+    }
+    
+    // Convert the Windows/Mac file path into a secure browser URL format
+    return `file://${filePaths[0].replace(/\\/g, '/')}`;
+  });
+
+  // 6. Update an existing note
+  ipcMain.handle('update-note', async (event, id: number, content: string) => {
+    return new Promise((resolve, reject) => {
+      db.run(
+        `UPDATE notes SET content = ?, is_edited = 1 WHERE id = ?`,
+        [content, id],
+        function (err) {
+          if (err) reject(err);
+          else resolve({ success: true });
+        }
+      );
+    });
+  });
+
+  // 7. Delete a note
+  ipcMain.handle('delete-note', async (event, id: number) => {
+    return new Promise((resolve, reject) => {
+      db.run(
+        `DELETE FROM notes WHERE id = ?`,
+        [id],
+        function (err) {
+          if (err) reject(err);
+          else resolve({ success: true });
         }
       );
     });
