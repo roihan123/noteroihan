@@ -16,6 +16,8 @@ declare global {
       deleteChannel: (id: number) => Promise<any>
       getServers: () => Promise<any[]>
       createServer: (name: string) => Promise<any>
+      updateServer: (id: number, name: string) => Promise<any>
+      deleteServer: (id: number) => Promise<any>
     }
   }
 }

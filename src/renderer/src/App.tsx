@@ -48,16 +48,33 @@ const [newServerName, setNewServerName] = useState('');
   const [editingChannelId, setEditingChannelId] = useState<number | null>(null);
   const [editChannelName, setEditChannelName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  
+  const handleDeleteServer = async (id: number) => {
+    if (window.confirm("Delete this server? ALL channels and notes inside will be destroyed forever!")) {
+      await window.api.deleteServer(id);
+      setServers(servers.filter(s => s.id !== id));
+      if (activeServer?.id === id) setActiveServer(null);
+    }
+  };
   const filteredNotes = notes.filter(note => {
     if (searchQuery.trim() === '') return true; // Show all if search is empty
     return note.content.toLowerCase().includes(searchQuery.toLowerCase());
   });
   const [appTheme, setAppTheme] = useState(() => localStorage.getItem('appTheme') || 'dark');
-  const getThemeClasses = () => {
-    if (appTheme === 'black') return 'bg-black text-gray-200';
-    if (appTheme === 'light') return 'bg-gray-100 text-gray-900';
-   return 'bg-[#313338] text-gray-100'; 
+const getThemeClasses = () => {
+    if (appTheme === 'black') return { col1: 'bg-black', col2: 'bg-[#0a0a0a]', col3: 'bg-black', text: 'text-gray-300' };
+    if (appTheme === 'light') return { col1: 'bg-gray-300', col2: 'bg-gray-200', col3: 'bg-white', text: 'text-gray-900' };
+    // Default Discord Dark
+    return { col1: 'bg-[#1E1F22]', col2: 'bg-[#2B2D31]', col3: 'bg-[#313338]', text: '${theme.text}' };
   };
+  const theme = getThemeClasses();
+  const isBlack = appTheme === 'black';
+  const isLight = appTheme === 'light';
+
+  const bgCol1 = isBlack ? 'bg-black' : isLight ? 'bg-gray-200' : 'bg-[#1E1F22]';
+  const bgCol2 = isBlack ? 'bg-[#0a0a0a]' : isLight ? 'bg-gray-100' : 'bg-[#2B2D31]';
+  const bgCol3 = isBlack ? 'bg-black' : isLight ? 'bg-white' : 'bg-[#313338]';
+  const textColor = isLight ? 'text-gray-900' : 'text-gray-100';
   // Auto-scroll reference
   const messagesEndRef = useRef<HTMLDivElement>(null);
   // Function to smoothly scroll to the bottom
@@ -142,28 +159,22 @@ useEffect(() => {
   };
 
   // 4. Handle creating a new channel (React Native way)
-  const confirmCreateChannel = async (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && newChannelName.trim() !== "") {
-      if (!activeChannel) {
-        console.error("No active channel selected.");
-        return;
-      }
-
-      try {
-        const formattedName = newChannelName.trim().toLowerCase().replace(/\s+/g, '-');
-        const newChannel = await window.api.createChannel(activeChannel.id, formattedName);
-        
-        setChannels((prev) => [...prev, newChannel]);
-        setActiveChannel(newChannel);
-        
-        // Close the input and reset it
-        setIsCreatingChannel(false);
-        setNewChannelName('');
-      } catch (error) {
-        console.error("Failed to create channel:", error);
+const confirmCreateChannel = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (newChannelName.trim() !== "" && activeServer) {
+        try {
+          const formattedName = newChannelName.trim().toLowerCase().replace(/\s+/g, '-');
+          const newChannel = await window.api.createChannel(activeServer.id, formattedName);
+          setChannels((prev) => [...prev, newChannel]);
+          setActiveChannel(newChannel);
+          setIsCreatingChannel(false);
+          setNewChannelName('');
+        } catch (error) {
+          console.error("Failed to create channel:", error);
+        }
       }
     } else if (e.key === 'Escape') {
-      // Cancel if you press Escape
       setIsCreatingChannel(false);
       setNewChannelName('');
     }
@@ -258,22 +269,18 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
 };
 
   return (
-    <div className={`flex h-screen font-sans relative ${getThemeClasses()}`} style={{ fontSize: appFontSize }}>
+    <div className={`flex h-screen font-sans relative ${textColor}`} style={{ fontSize: appFontSize }}>
       
 {/* COLUMN 1: Servers */}
-      <div className="w-[72px] bg-[#1E1F22] flex flex-col items-center py-3 space-y-2 overflow-y-auto">
+      <div className={`w-[72px] flex flex-col items-center py-3 space-y-2 overflow-y-auto ${bgCol1}`}>
         
         {servers.map((server) => (
           <div 
             key={server.id}
             onClick={() => setActiveServer(server)}
-            className={`w-12 h-12 rounded-[24px] flex items-center justify-center font-bold cursor-pointer transition-all duration-200 ${
-              activeServer?.id === server.id 
-                ? 'rounded-xl text-white' 
-                : 'bg-[#313338] text-gray-400 hover:text-white hover:rounded-xl'
-            }`}
-            style={{ backgroundColor: activeServer?.id === server.id ? accentColor : undefined }}
-            title={server.name}
+            onContextMenu={() => handleDeleteServer(server.id)} // Right-click to delete!
+            className={`w-12 h-12 rounded-[24px] flex items-center justify-center font-bold cursor-pointer transition-all duration-200 ...`}
+            title={`${server.name} (Right-click to delete)`}
           >
             {server.name.charAt(0).toUpperCase()}
           </div>
@@ -291,12 +298,18 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
         </div>
       </div>
 
-      {/* NEW SERVER POP-UP OVERLAY */}
+{/* NEW SERVER POP-UP OVERLAY */}
       {isCreatingServer && (
-        <div className="absolute inset-0 bg-black/70 z-50 flex items-center justify-center">
-          <div className="bg-[#313338] p-6 rounded-lg shadow-xl w-96 text-center animate-in zoom-in-95">
+        <div 
+          onClick={() => setIsCreatingServer(false)} 
+          className="absolute inset-0 bg-black/70 z-50 flex items-center justify-center"
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()} 
+            className="bg-[#313338] p-6 rounded-lg shadow-xl w-96 text-center animate-in zoom-in-95"
+          >
             <h2 className="text-white text-2xl font-bold mb-2">Create Your Server</h2>
-            <p className="text-gray-400 text-sm mb-6">Give your new folder a name. You can use this to separate school, gaming, or personal notes.</p>
+            <p className="text-gray-400 text-sm mb-6">Give your new folder a name.</p>
             <div className="text-left">
               <label className="text-xs font-bold text-gray-300 uppercase mb-2 block">Server Name</label>
               <input 
@@ -309,21 +322,29 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
                 placeholder="My Awesome Server"
               />
             </div>
-            <p className="text-gray-500 text-xs mt-4">Press <span className="font-bold">Enter</span> to create, or <span className="font-bold">Escape</span> to cancel.</p>
+            <button 
+              onClick={() => setIsCreatingServer(false)}
+              className="mt-4 text-xs text-gray-400 hover:text-white underline"
+            >
+              Cancel
+            </button>
           </div>
         </div>
       )}
 
       {/* COLUMN 2: Channels */}
-      <div className="w-60 bg-[#2B2D31] flex flex-col border-r border-gray-800">
-        <div className="h-12 border-b border-gray-900 flex items-center px-4 font-bold shadow-sm justify-between">
-          <span>My Server</span>
-          {/* Change the onClick here to open the input box */}
+      <div className={`w-60 flex flex-col border-r border-gray-800 h-screen ${bgCol2}`}>
+        
+        {/* Server Header */}
+        <div className="h-12 border-b border-gray-900 flex items-center px-4 font-bold shadow-sm justify-between shrink-0">
+          <span className={`${textColor}`}>{activeServer ? activeServer.name : 'My Server'}</span>
           <button onClick={() => setIsCreatingChannel(true)} className="text-gray-400 hover:text-white font-bold text-xl">+</button>
         </div>
-        <div className="p-2 flex-1 overflow-y-auto">
+
+        {/* Scrollable Channels Area (Takes up remaining space safely) */}
+        <div className="p-2 flex-1 overflow-y-auto min-h-0">
           
-          {/* New Channel Input Box (Appears when isCreatingChannel is true) */}
+          {/* New Channel Input Box */}
           {isCreatingChannel && (
             <div className="px-2 py-1 mb-1 flex items-center bg-[#1E1F22] rounded shadow-inner border border-gray-900">
               <span className="text-gray-500 text-xl mr-2">#</span>
@@ -333,14 +354,14 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
                 value={newChannelName}
                 onChange={(e) => setNewChannelName(e.target.value)}
                 onKeyDown={confirmCreateChannel}
-                onBlur={() => setIsCreatingChannel(false)} // Closes if you click away
+                onBlur={() => setIsCreatingChannel(false)}
                 className="bg-transparent text-gray-200 outline-none w-full text-sm"
                 placeholder="new-channel"
               />
             </div>
           )}
 
-{/* Your List of Channels */}
+          {/* List of Channels */}
           {channels.map((channel) => (
             <div 
               key={channel.id}
@@ -351,7 +372,6 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
                   : 'text-gray-400 hover:bg-gray-700/30 hover:text-gray-200 hover:translate-x-1'
               }`}
             >
-              {/* Toggle between normal view and edit input */}
               {editingChannelId === channel.id ? (
                 <div className="flex items-center w-full">
                   <span className="text-gray-500 text-xl mr-2">#</span>
@@ -375,30 +395,30 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
                     <span className="truncate">{channel.name}</span>
                   </div>
                   
-                  {/* Hover Actions Menu */}
-                  <div className="hidden group-hover:flex items-center space-x-1 bg-[#2B2D31] pl-1 rounded">
+                  <div className="hidden group-hover:flex items-center space-x-1 pl-1 rounded">
                     <button 
                       onClick={(e) => { e.stopPropagation(); setEditingChannelId(channel.id); setEditChannelName(channel.name); }} 
-                      className="text-gray-400 hover:text-gray-200 transition-colors" 
+                      className="opacity-70 hover:opacity-100 transition-opacity" 
                       title="Edit Channel"
                     >
-                    <img src={iconEdit} alt="Edit" className="w-4 h-4 opacity-70 hover:opacity-100 transition-opacity" />
+                      <img src={iconEdit} alt="Edit" className="w-4 h-4" />
                     </button>
                     <button 
                       onClick={(e) => { e.stopPropagation(); handleDeleteChannel(channel.id); }} 
-                      className="text-red-400 hover:text-red-500 transition-colors" 
+                      className="opacity-70 hover:opacity-100 transition-opacity" 
                       title="Delete Channel"
                     >
-                    <img src={iconDelete} alt="Delete" className="w-4 h-4 opacity-70 hover:opacity-100 transition-opacity" />
+                      <img src={iconDelete} alt="Delete" className="w-4 h-4" />
                     </button>
                   </div>
                 </>
               )}
             </div>
           ))}
+        </div>
 
-{/* PROFILE BAR & POP-UP MENU */}
-        <div className="relative mt-auto">
+        {/* STICKY PROFILE BAR & POP-UP MENU AT THE BOTTOM */}
+        <div className={`relative shrink-0 ${bgCol2} border-t border-gray-900/40`}>
           
           {/* The Pop-up Menu */}
           {isProfileMenuOpen && (
@@ -409,64 +429,54 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
                   onClick={() => { setUserStatus('Online'); setIsProfileMenuOpen(false); }}
                   className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
                 >
-                <img src={statusOnline} alt="Online" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Online
+                  <img src={statusOnline} alt="Online" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Online
                 </div>
                 <div 
                   onClick={() => { setUserStatus('Idle'); setIsProfileMenuOpen(false); }}
                   className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
                 >
-                <img src={statusIdle} alt="Idle" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Idle
+                  <img src={statusIdle} alt="Idle" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Idle
                 </div>
                 <div 
                   onClick={() => { setUserStatus('Do Not Disturb'); setIsProfileMenuOpen(false); }}
                   className="px-2 py-1.5 text-gray-300 hover:bg-[#5865F2] hover:text-white rounded cursor-pointer transition-colors flex items-center group"
                 >
-                 <img src={statusDnd} alt="DND" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Do Not Disturb
-                </div>
-                <div className="h-px bg-[#2B2D31] my-1"></div>
-                <div 
-                  onClick={() => { setIsProfileMenuOpen(false); setIsSettingsOpen(true); }}
-                  className="px-2 py-1.5 text-gray-300 hover:bg-gray-700 hover:text-white rounded cursor-pointer transition-colors"
-                >
-                 <img src={iconSettings} alt="Settings" className="w-4 h-4 mr-2 opacity-70 group-hover:opacity-100" /> App Settings
+                  <img src={statusDnd} alt="DND" className="w-3 h-3 mr-2 group-hover:brightness-125" /> Do Not Disturb
                 </div>
               </div>
             </div>
           )}
 
-          {/* The Profile Bar (Clickable) */}
-          <div className="h-14 bg-[#232428] flex items-center px-2 shadow-inner group">
-            {/* Clickable Profile Area with hover effect */}
+          {/* The Profile Bar */}
+          <div className={`h-14 flex items-center px-2 shadow-inner group ${bgCol2}`}>
             <div 
               onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
               className="flex-1 flex items-center p-1 -ml-1 rounded hover:bg-gray-700/50 cursor-pointer transition-colors"
             >
-              <div className="relative w-8 h-8 mr-2">
+              <div className="relative w-8 h-8 mr-2 shrink-0">
                 <div className="w-full h-full rounded-full transition-transform duration-200 group-hover:scale-105" style={{ backgroundColor: accentColor }}></div>
-                {/* Tiny status indicator dot */}
                 <div className={`absolute -bottom-1 -right-1 w-4 h-4 border-2 border-[#232428] rounded-full ${userStatus === 'Online' ? 'bg-green-500' : userStatus === 'Idle' ? 'bg-yellow-500' : 'bg-red-500'}`}></div>
               </div>
-              <div className="flex-1 flex flex-col">
-                <span className="text-sm font-bold text-gray-200 leading-tight">My Profile</span>
+              <div className="flex-1 flex flex-col overflow-hidden">
+                <span className={`text-sm font-bold ${textColor} leading-tight truncate`}>My Profile</span>
                 <span className="text-[11px] text-gray-400 leading-tight">{userStatus}</span>
               </div>
             </div>
             
-            {/* Settings Button with rotation animation */}
             <button 
               onClick={() => setIsSettingsOpen(true)}
-              className="w-8 h-8 rounded text-gray-400 hover:bg-gray-700/50 hover:text-gray-200 flex items-center justify-center transition-all duration-200 hover:rotate-90"
+              className="w-8 h-8 rounded text-gray-400 hover:bg-gray-700/50 hover:text-gray-200 flex items-center justify-center transition-all duration-200 hover:rotate-90 shrink-0"
               title="User Settings"
             >
-            <img src={iconSettings} alt="Settings" className="w-5 h-5 opacity-70" />
+              <img src={iconSettings} alt="Settings" className="w-5 h-5 opacity-70" />
             </button>
           </div>
         </div>
-        </div>
+
       </div>
 
       {/* COLUMN 3: Notes & Input */}
-      <div className="flex-1 flex flex-col bg-[#313338]">
+<div className={`flex-1 flex flex-col ${bgCol3}`}>
 {/* Header */}
         <div className="h-12 border-b border-gray-800 flex items-center px-4 shadow-sm justify-between flex-shrink-0">
           <div className="flex items-center">
@@ -518,7 +528,7 @@ const confirmCreateServer = async (e: React.KeyboardEvent<HTMLInputElement>) => 
                   <div className="flex items-baseline">
                     <span className="font-bold text-green-400 mr-2">Me</span>
                     <span className="text-xs text-gray-400">
-                      {new Date(note.timestamp.replace(' ', 'T') + 'Z').toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}
+                      {note.timestamp ? new Date(note.timestamp.replace(' ', 'T')).toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }) : 'Just now'}
                     </span>
                     {note.is_edited && <span className="text-[10px] text-gray-500 ml-2">(edited)</span>}
                   </div>

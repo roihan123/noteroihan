@@ -48,15 +48,20 @@ function createWindow(): void {
 app.whenReady().then(() => {
 
   // 1. Listen for saving a note
-  ipcMain.handle('save-note', async (event, channelId: number, content: string) => {
+ipcMain.handle('save-note', async (event, channelId: number, content: string) => {
     return new Promise((resolve, reject) => {
       db.run(
-        `INSERT INTO notes (channel_id, content) VALUES (?, ?)`,
+        `INSERT INTO notes (channel_id, content, timestamp) VALUES (?, ?, datetime('now'))`,
         [channelId, content],
         function (err) {
           if (err) reject(err);
-          // Returns the ID of the newly saved note
-          else resolve({ id: this.lastID, channel_id: channelId, content });
+          else {
+            // Fetch the newly created row to guarantee we have the exact SQLite timestamp
+            db.get(`SELECT * FROM notes WHERE id = ?`, [this.lastID], (err, row) => {
+              if (err) reject(err);
+              else resolve(row);
+            });
+          }
         }
       );
     });
@@ -120,7 +125,7 @@ app.whenReady().then(() => {
     }
     
     // Convert the Windows/Mac file path into a secure browser URL format
-    return `file://${filePaths[0].replace(/\\/g, '/')}`;
+    return `file:///${filePaths[0].replace(/\\/g, '/')}`;
   });
 
   // 6. Update an existing note
@@ -166,8 +171,8 @@ app.whenReady().then(() => {
     
     fs.writeFileSync(savePath, image.toPNG());
     
-    // Return the safe browser URL format
-    return `file://${savePath.replace(/\\/g, '/')}`;
+    // In paste-image:
+    return `file:///${savePath.replace(/\\/g, '/')}`;
   });
 
   // 9. Update a channel name
@@ -212,11 +217,30 @@ app.whenReady().then(() => {
   });
 
   // 12. Create a new server
-  ipcMain.handle('create-server', async (event, name: string) => {
+ipcMain.handle('create-server', async (event, name: string) => {
     return new Promise((resolve, reject) => {
       db.run(`INSERT INTO servers (name) VALUES (?)`, [name], function (err) {
         if (err) reject(err);
-        else resolve({ id: this.lastID, name, icon: null });
+        else resolve({ id: this.lastID, name: name });
+      });
+    });
+  });
+
+  // 13
+ipcMain.handle('update-server', async (event, id: number, name: string) => {
+    return new Promise((resolve, reject) => {
+      db.run(`UPDATE servers SET name = ? WHERE id = ?`, [name, id], (err) => err ? reject(err) : resolve({ success: true }));
+    });
+  });
+
+  // 14
+  ipcMain.handle('delete-server', async (event, id: number) => {
+    return new Promise((resolve, reject) => {
+      // Nuclear delete: Notes -> Channels -> Server
+      db.run(`DELETE FROM notes WHERE channel_id IN (SELECT id FROM channels WHERE server_id = ?)`, [id], (err) => {
+        db.run(`DELETE FROM channels WHERE server_id = ?`, [id], (err) => {
+          db.run(`DELETE FROM servers WHERE id = ?`, [id], (err) => err ? reject(err) : resolve({ success: true }));
+        });
       });
     });
   });

@@ -16,7 +16,9 @@ const api = {
   updateChannel: (id: number, name: string) => ipcRenderer.invoke('update-channel', id, name),
   getServers: () => ipcRenderer.invoke('get-servers'),
   createServer: (name: string) => ipcRenderer.invoke('create-server', name),
-  deleteChannel: (id: number) => ipcRenderer.invoke('delete-channel', id)
+  deleteChannel: (id: number) => ipcRenderer.invoke('delete-channel', id),
+  updateServer: (id: number, name: string) => ipcRenderer.invoke('update-server', id, name),
+  deleteServer: (id: number) => ipcRenderer.invoke('delete-server', id),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to
