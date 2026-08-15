@@ -48,7 +48,7 @@ function createWindow(): void {
 app.whenReady().then(() => {
 
   // 1. Listen for saving a note
-ipcMain.handle('save-note', async (event, channelId: number, content: string) => {
+ipcMain.handle('save-note', async (_event, channelId: number, content: string) => {
     return new Promise((resolve, reject) => {
       db.run(
         `INSERT INTO notes (channel_id, content, timestamp) VALUES (?, ?, datetime('now'))`,
@@ -68,7 +68,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 2. Listen for fetching notes
-  ipcMain.handle('get-notes', async (event, channelId: number) => {
+  ipcMain.handle('get-notes', async (_event, channelId: number) => {
     return new Promise((resolve, reject) => {
       db.all(
         `SELECT * FROM notes WHERE channel_id = ? ORDER BY timestamp ASC`,
@@ -82,7 +82,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 3. Listen for fetching channels for a specific server
-  ipcMain.handle('get-channels', async (event, serverId: number) => {
+  ipcMain.handle('get-channels', async (_event, serverId: number) => {
     return new Promise((resolve, reject) => {
       db.all(
         `SELECT * FROM channels WHERE server_id = ?`,
@@ -96,7 +96,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 4. Listen for creating a new channel
-  ipcMain.handle('create-channel', async (event, serverId: number, name: string) => {
+  ipcMain.handle('create-channel', async (_event, serverId: number, name: string) => {
     return new Promise((resolve, reject) => {
       db.run(
         `INSERT INTO channels (server_id, name) VALUES (?, ?)`,
@@ -129,7 +129,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 6. Update an existing note
-  ipcMain.handle('update-note', async (event, id: number, content: string) => {
+  ipcMain.handle('update-note', async (_event, id: number, content: string) => {
     return new Promise((resolve, reject) => {
       db.run(
         `UPDATE notes SET content = ?, is_edited = 1 WHERE id = ?`,
@@ -143,7 +143,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 7. Delete a note
-  ipcMain.handle('delete-note', async (event, id: number) => {
+  ipcMain.handle('delete-note', async (_event, id: number) => {
     return new Promise((resolve, reject) => {
       db.run(
         `DELETE FROM notes WHERE id = ?`,
@@ -176,7 +176,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 9. Update a channel name
-  ipcMain.handle('update-channel', async (event, id: number, name: string) => {
+  ipcMain.handle('update-channel', async (_event, id: number, name: string) => {
     return new Promise((resolve, reject) => {
       db.run(
         `UPDATE channels SET name = ? WHERE id = ?`,
@@ -190,7 +190,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 10. Delete a channel (and its notes!)
-  ipcMain.handle('delete-channel', async (event, id: number) => {
+  ipcMain.handle('delete-channel', async (_event, id: number) => {
     return new Promise((resolve, reject) => {
       // First, delete all notes associated with this channel
       db.run(`DELETE FROM notes WHERE channel_id = ?`, [id], (err) => {
@@ -217,7 +217,7 @@ ipcMain.handle('save-note', async (event, channelId: number, content: string) =>
   });
 
   // 12. Create a new server
-ipcMain.handle('create-server', async (event, name: string) => {
+ipcMain.handle('create-server', async (_event, name: string) => {
     return new Promise((resolve, reject) => {
       db.run(`INSERT INTO servers (name) VALUES (?)`, [name], function (err) {
         if (err) reject(err);
@@ -227,18 +227,20 @@ ipcMain.handle('create-server', async (event, name: string) => {
   });
 
   // 13
-ipcMain.handle('update-server', async (event, id: number, name: string) => {
+ipcMain.handle('update-server', async (_event, id: number, name: string) => {
     return new Promise((resolve, reject) => {
       db.run(`UPDATE servers SET name = ? WHERE id = ?`, [name, id], (err) => err ? reject(err) : resolve({ success: true }));
     });
   });
 
   // 14
-  ipcMain.handle('delete-server', async (event, id: number) => {
+  ipcMain.handle('delete-server', async (_event, id: number) => {
     return new Promise((resolve, reject) => {
       // Nuclear delete: Notes -> Channels -> Server
       db.run(`DELETE FROM notes WHERE channel_id IN (SELECT id FROM channels WHERE server_id = ?)`, [id], (err) => {
+        if (err) return reject(err);
         db.run(`DELETE FROM channels WHERE server_id = ?`, [id], (err) => {
+          if (err) return reject(err);
           db.run(`DELETE FROM servers WHERE id = ?`, [id], (err) => err ? reject(err) : resolve({ success: true }));
         });
       });
@@ -267,14 +269,8 @@ ipcMain.handle('update-server', async (event, id: number, name: string) => {
   })
 })
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.
