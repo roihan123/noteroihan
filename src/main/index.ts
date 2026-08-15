@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, clipboard } from 'electron';
+import { app, shell, BrowserWindow, ipcMain, dialog, clipboard} from 'electron';
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -227,9 +227,9 @@ ipcMain.handle('create-server', async (_event, name: string) => {
   });
 
   // 13
-ipcMain.handle('update-server', async (_event, id: number, name: string) => {
+ipcMain.handle('update-server', async (_event, id: number, name: string, imageUrl) => {
     return new Promise((resolve, reject) => {
-      db.run(`UPDATE servers SET name = ? WHERE id = ?`, [name, id], (err) => err ? reject(err) : resolve({ success: true }));
+      db.run(`UPDATE servers SET name = ? WHERE id = ? imageUrl = ?`, [name, id, imageUrl], (err) => err ? reject(err) : resolve({ success: true }));
     });
   });
 
@@ -246,6 +246,22 @@ ipcMain.handle('update-server', async (_event, id: number, name: string) => {
       });
     });
   });
+
+  // 15. Open native file explorer to select an image for server
+  ipcMain.handle('select-image', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog({
+    title: 'Select Server Image',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }
+    ]
+  });
+
+  if (!canceled && filePaths.length > 0) {
+    return filePaths[0]; // Returns the absolute file path
+  }
+  return null;
+});
 
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')

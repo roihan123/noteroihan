@@ -15,6 +15,7 @@ export interface Channel {
 export interface Server {
   id: number;
   name: string;
+  imageUrl?: string;
 }
 
 export interface ThemeProps {

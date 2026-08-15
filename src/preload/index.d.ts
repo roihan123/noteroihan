@@ -16,8 +16,10 @@ declare global {
       deleteChannel: (id: number) => Promise<any>
       getServers: () => Promise<any[]>
       createServer: (name: string) => Promise<any>
-      updateServer: (id: number, name: string) => Promise<any>
+      updateServer: (id: number, name: string, imageUrl: string) => Promise<void>;
       deleteServer: (id: number) => Promise<any>
+      updateServer: (id: number, name: string, imageUrl: string) => Promise<void>;
+      selectImage: () => Promise<string | null>;
     }
   }
 }
