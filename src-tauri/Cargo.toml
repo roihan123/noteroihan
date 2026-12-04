@@ -1,0 +1,32 @@
+[package]
+name = "noteroihan"
+version = "2.0.0"
+description = "Fast, local-first Discord-style personal notes desktop app"
+authors = ["Noteroihan"]
+edition = "2021"
+
+[lib]
+name = "noteroihan_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.35", features = ["bundled"] }
+arboard = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+mime_guess = "2"
+dirs = "6"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
