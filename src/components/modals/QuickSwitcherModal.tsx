@@ -121,6 +121,7 @@ export function QuickSwitcherModal() {
               )
             } else if (e.key === 'Enter' && items[activeIndex]) {
               e.preventDefault()
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
               void activateItem(items[activeIndex]!)
             }
           }}

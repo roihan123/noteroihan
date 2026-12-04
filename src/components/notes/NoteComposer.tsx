@@ -31,6 +31,10 @@ export function NoteComposer({ channel, inputRef }: NoteComposerProps) {
   }, [draft, inputRef])
 
   const canSend = draft.trim().length > 0 || staged.length > 0
+  const isCoarsePointer = (): boolean =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>): Promise<void> => {
     const files = Array.from(e.clipboardData.files)
@@ -106,7 +110,7 @@ export function NoteComposer({ channel, inputRef }: NoteComposerProps) {
             onClick={() => void stageFilesFromDialog()}
             aria-label="Attach files"
             title="Attach files or images"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] sm:h-9 sm:w-9"
           >
             <Paperclip className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -118,8 +122,9 @@ export function NoteComposer({ channel, inputRef }: NoteComposerProps) {
             onChange={(e) => setDraft(channel.id, e.target.value)}
             onPaste={(e) => void handlePaste(e)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Enter' && !e.shiftKey && !isCoarsePointer()) {
                 e.preventDefault()
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 if (canSend) void sendNote()
               }
             }}
@@ -134,7 +139,7 @@ export function NoteComposer({ channel, inputRef }: NoteComposerProps) {
             onClick={() => void sendNote()}
             aria-label="Send note"
             title="Send note (Enter)"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35 sm:h-9 sm:w-9"
           >
             <SendHorizontal className="h-4 w-4" aria-hidden="true" />
           </button>

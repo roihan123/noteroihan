@@ -106,6 +106,16 @@ export interface VaultState {
   dismissToast: (id: string) => void
 }
 
+interface AndroidThemeBridge {
+  setSystemBars?: (bgHex: string, isLight: boolean) => void
+}
+
+const THEME_BAR_COLORS: Record<ThemeMode, { bg: string; isLight: boolean }> = {
+  dark: { bg: '#1c1f26', isLight: false },
+  black: { bg: '#000000', isLight: false },
+  light: { bg: '#fafaf7', isLight: true }
+}
+
 export function applyPreferencesToDocument(prefs: Preferences): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
@@ -113,6 +123,21 @@ export function applyPreferencesToDocument(prefs: Preferences): void {
   root.style.setProperty('--accent', prefs.accentColor)
   root.style.setProperty('--accent-fg', getContrastForeground(prefs.accentColor))
   root.style.setProperty('--note-font-size', prefs.fontSize)
+
+  const bar = THEME_BAR_COLORS[prefs.theme] ?? THEME_BAR_COLORS.dark
+  let metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!metaTheme) {
+    metaTheme = document.createElement('meta')
+    metaTheme.name = 'theme-color'
+    document.head.appendChild(metaTheme)
+  }
+  metaTheme.content = bar.bg
+
+  if (typeof window !== 'undefined') {
+    const bridge = (window as unknown as { NoteroihanAndroid?: AndroidThemeBridge })
+      .NoteroihanAndroid
+    bridge?.setSystemBars?.(bar.bg, bar.isLight)
+  }
 }
 
 function errorMessage(err: unknown, fallback: string): string {

@@ -107,7 +107,11 @@ export function ChannelSidebar({ activeWorkspace, onEditWorkspace }: ChannelSide
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void submitCreate()
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                  void submitCreate()
+                }
                 if (e.key === 'Escape') {
                   setIsCreating(false)
                   setNewName('')
@@ -179,7 +183,11 @@ export function ChannelSidebar({ activeWorkspace, onEditWorkspace }: ChannelSide
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') void submitEdit(channel.id)
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                            void submitEdit(channel.id)
+                          }
                           if (e.key === 'Escape') setEditingId(null)
                         }}
                         onBlur={() => void submitEdit(channel.id)}
@@ -206,7 +214,7 @@ export function ChannelSidebar({ activeWorkspace, onEditWorkspace }: ChannelSide
                     type="button"
                     onClick={() => void selectChannel(channel.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors [@media(hover:none)]:pr-16 ${
                       isActive
                         ? 'bg-[var(--accent-soft)] font-medium text-[var(--text-primary)]'
                         : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
@@ -220,7 +228,7 @@ export function ChannelSidebar({ activeWorkspace, onEditWorkspace }: ChannelSide
                     />
                     <span className="min-w-0 flex-1 truncate">{channel.name}</span>
                     {channel.noteCount > 0 && (
-                      <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)] group-hover:hidden group-focus-within:hidden">
+                      <span className="shrink-0 text-[11px] tabular-nums text-[var(--text-muted)] group-hover:hidden group-focus-within:hidden [@media(hover:none)]:hidden">
                         {channel.noteCount}
                       </span>
                     )}

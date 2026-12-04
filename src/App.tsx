@@ -92,7 +92,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Desktop Navigation (>= 768px) */}
       <div className="hidden h-full shrink-0 md:flex">
         <WorkspaceRail

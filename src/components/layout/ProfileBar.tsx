@@ -13,6 +13,7 @@ export function ProfileBar() {
   const preferences = useVaultStore((s) => s.preferences)
   const updatePreference = useVaultStore((s) => s.updatePreference)
   const setSettingsOpen = useVaultStore((s) => s.setSettingsOpen)
+  const setMobileDrawerOpen = useVaultStore((s) => s.setMobileDrawerOpen)
 
   const [menuOpen, setMenuOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -108,10 +109,13 @@ export function ProfileBar() {
 
         <button
           type="button"
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => {
+            setMobileDrawerOpen(false)
+            setSettingsOpen(true)
+          }}
           aria-label="Open appearance and app settings"
           title="Settings"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] sm:h-9 sm:w-9"
         >
           <Settings className="h-4 w-4" aria-hidden="true" />
         </button>

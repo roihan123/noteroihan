@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, Pencil, Pin, Trash2 } from 'lucide-react'
+import { Check, Copy, MoreHorizontal, Pencil, Pin, Trash2 } from 'lucide-react'
 import type { Note } from '@/shared/types'
 import { useVaultStore } from '@/store/useVaultStore'
 import { formatNoteFullTimestamp, formatNoteTime } from '@/utils/noteGrouping'
@@ -27,9 +27,16 @@ export function NoteItem({
   const [isEditing, setIsEditing] = useState(false)
   const [editText, setEditText] = useState(note.content)
   const [copied, setCopied] = useState(false)
+  const [touchActionsOpen, setTouchActionsOpen] = useState(false)
+
+  const isCoarsePointer = (): boolean =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
 
   const startEdit = (): void => {
     setEditText(note.content)
+    setTouchActionsOpen(false)
     setIsEditing(true)
   }
 
@@ -114,8 +121,9 @@ export function NoteItem({
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !isCoarsePointer()) {
                   e.preventDefault()
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
                   void saveEdit()
                 } else if (e.key === 'Escape') {
                   e.preventDefault()
@@ -126,7 +134,10 @@ export function NoteItem({
               className="composer-textarea w-full rounded-lg border border-[var(--accent)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none"
             />
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-              <span>Enter to save · Shift+Enter for new line · Esc to cancel</span>
+              <span className="hidden sm:inline">
+                Enter to save · Shift+Enter for new line · Esc to cancel
+              </span>
+              <span className="sm:hidden">Tap Save when finished</span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -159,11 +170,84 @@ export function NoteItem({
         )}
 
         <AttachmentGrid attachments={note.attachments} />
+
+        {/* Non-overlapping inline touch action strip (shown when expanded on touch devices) */}
+        {!isEditing && touchActionsOpen && (
+          <div className="mt-2 hidden flex-wrap items-center gap-1.5 [@media(hover:none)]:flex">
+            {note.content && (
+              <button
+                type="button"
+                onClick={() => void copyNote()}
+                aria-label="Copy note text"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-secondary)] active:bg-[var(--bg-surface-hover)]"
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                void togglePinNote(note.id)
+                setTouchActionsOpen(false)
+              }}
+              aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium active:bg-[var(--bg-surface-hover)] ${
+                note.isPinned ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{note.isPinned ? 'Unpin' : 'Pin'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={startEdit}
+              aria-label="Edit note"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--text-secondary)] active:bg-[var(--bg-surface-hover)]"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTouchActionsOpen(false)
+                onRequestDelete(note)
+              }}
+              aria-label="Delete note"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-medium text-[var(--danger)] active:bg-[var(--danger-soft)]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Quick Action Bar: visible on hover, focus-within, and touch-only devices */}
+      {/* Touch-only subtle non-overlapping actions toggle */}
       {!isEditing && (
-        <div className="absolute -top-2.5 right-2 flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+        <button
+          type="button"
+          onClick={() => setTouchActionsOpen((v) => !v)}
+          aria-expanded={touchActionsOpen}
+          aria-label="Toggle note actions"
+          className={`hidden h-8 w-8 shrink-0 self-start items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors [@media(hover:none)]:inline-flex ${
+            touchActionsOpen
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'active:bg-[var(--bg-surface-hover)]'
+          }`}
+        >
+          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+
+      {/* Desktop Quick Action Bar: visible on hover and focus-within only */}
+      {!isEditing && (
+        <div className="absolute -top-2.5 right-2 flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 opacity-0 shadow-[var(--shadow-sm)] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:hidden">
           {note.content && (
             <button
               type="button"
