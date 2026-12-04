@@ -7,7 +7,7 @@ A fast, local-first, Discord-style personal notes desktop & Android app built wi
 | Platform | File | Size | Install |
 |---|---|---|---|
 | **Windows (x64)** | [Noteroihan_2.0.0_x64-setup.exe](https://github.com/roihan123/noteroihan/raw/main/releases/Noteroihan_2.0.0_x64-setup.exe) | 3.26 MB | Run the installer (automatically imports legacy v1 data safely) |
-| **Android (ARM64, Android 7.0+)** | [Noteroihan-2.0.0-arm64.apk](https://github.com/roihan123/noteroihan/raw/main/releases/Noteroihan-2.0.0-arm64.apk) | 15.62 MB | Download on phone, tap to install, and allow **Install unknown apps** |
+| **Android (ARM64, Android 7.0+)** | [Noteroihan-2.0.0-arm64.apk](https://github.com/roihan123/noteroihan/raw/main/releases/Noteroihan-2.0.0-arm64.apk) | 15.70 MB | Download on phone, tap to install, and allow **Install unknown apps** |
 
 > Both apps run locally/offline on-device with their own SQLite database and media vault.
 
