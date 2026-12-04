@@ -4,6 +4,11 @@ out
 coverage
 src-tauri/target
 src-tauri/gen/schemas
+src-tauri/gen/android/.gradle
+src-tauri/gen/android/app/build
+src-tauri/gen/android/app/src/main/jniLibs
+*.keystore
+*.jks
 .DS_Store
 .eslintcache
 *.log*

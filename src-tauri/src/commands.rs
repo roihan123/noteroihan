@@ -1,8 +1,11 @@
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use chrono::Utc;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use image::{ColorType, ImageEncoder};
 use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
@@ -73,6 +76,20 @@ pub async fn set_workspace_icon(
 ) -> AppResult<Workspace> {
     run_vault(vault, move |v| {
         v.set_workspace_icon_from_file(id, &PathBuf::from(source_path))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_workspace_icon_bytes(
+    vault: State<'_, SharedVault>,
+    id: i64,
+    bytes: Vec<u8>,
+    original_name: String,
+    mime_type: Option<String>,
+) -> AppResult<Workspace> {
+    run_vault(vault, move |v| {
+        v.set_workspace_icon_from_bytes(id, &bytes, &original_name, mime_type.as_deref())
     })
     .await
 }
@@ -187,6 +204,7 @@ pub async fn stage_attachment_bytes(
     .await
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
 pub async fn paste_clipboard_image(vault: State<'_, SharedVault>) -> AppResult<Option<Attachment>> {
     run_vault(vault, |v| {
@@ -217,6 +235,13 @@ pub async fn paste_clipboard_image(vault: State<'_, SharedVault>) -> AppResult<O
         Ok(Some(att))
     })
     .await
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+pub async fn paste_clipboard_image(_vault: State<'_, SharedVault>) -> AppResult<Option<Attachment>> {
+    // On mobile WebView, image pasting arrives via DOM ClipboardData files -> stage_attachment_bytes.
+    Ok(None)
 }
 
 #[tauri::command]

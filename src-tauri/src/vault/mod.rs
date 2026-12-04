@@ -250,6 +250,55 @@ impl VaultStore {
         self.update_workspace(id, &current.name, Some(Some(&stored.stored_name)))
     }
 
+    pub fn set_workspace_icon_from_bytes(
+        &self,
+        id: i64,
+        bytes: &[u8],
+        original_name: &str,
+        mime_hint: Option<&str>,
+    ) -> AppResult<Workspace> {
+        const MAX_ICON_BYTES: usize = 10 * 1024 * 1024;
+        if bytes.is_empty() || bytes.len() > MAX_ICON_BYTES {
+            return Err(AppError::Validation(
+                "Workspace icon must be an image file under 10 MB".to_string(),
+            ));
+        }
+
+        let detected_mime = mime_hint
+            .filter(|s| !s.trim().is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| {
+                mime_guess::from_path(original_name)
+                    .first_or_octet_stream()
+                    .essence_str()
+                    .to_string()
+            });
+        if !matches!(
+            detected_mime.as_str(),
+            "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+        ) {
+            return Err(AppError::Validation(
+                "Workspace icon must be PNG, JPEG, GIF, or WebP".to_string(),
+            ));
+        }
+
+        let current = {
+            let conn = self.lock_conn()?;
+            conn.query_row(
+                "SELECT id, name, icon, position, created_at FROM servers WHERE id = ?1",
+                params![id],
+                map_workspace_row,
+            )
+            .optional()?
+            .ok_or_else(|| AppError::NotFound(format!("Workspace {} not found", id)))?
+        };
+
+        let stored = self
+            .media
+            .ingest_bytes(bytes, original_name, Some(&detected_mime))?;
+        self.update_workspace(id, &current.name, Some(Some(&stored.stored_name)))
+    }
+
     pub fn delete_workspace(&self, id: i64) -> AppResult<usize> {
         let orphan_candidates: Vec<String>;
         {

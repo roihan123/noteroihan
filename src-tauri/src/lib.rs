@@ -9,14 +9,19 @@ use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
 
 use tauri::http::{header, Request, Response, StatusCode};
+#[cfg(desktop)]
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+#[cfg(desktop)]
+use tauri::{Emitter, WindowEvent};
+use tauri::{AppHandle, Manager};
 
 use crate::media::percent_decode;
 use crate::vault::migrations::legacy_electron_db_path;
 use crate::vault::VaultStore;
 
+#[cfg(desktop)]
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -25,6 +30,7 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let show_item = MenuItem::with_id(app, "tray-show", "Show Noteroihan", true, None::<&str>)?;
     let quick_item = MenuItem::with_id(app, "tray-quick", "New Quick Note", true, None::<&str>)?;
@@ -212,7 +218,7 @@ fn parse_byte_range(header_val: &str, total_len: u64) -> Option<(u64, u64)> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .register_uri_scheme_protocol("nmedia", |ctx, request| {
@@ -228,32 +234,38 @@ pub fn run() {
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
             app.manage(Arc::new(store));
 
+            #[cfg(desktop)]
             if let Err(err) = setup_tray(app.handle()) {
                 eprintln!("Tray icon setup warning: {}", err);
             }
 
             Ok(())
-        })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let minimize_to_tray = window
-                    .app_handle()
-                    .try_state::<Arc<VaultStore>>()
-                    .and_then(|v| v.get_preferences().ok())
-                    .map(|p| p.minimize_to_tray)
-                    .unwrap_or(true);
-                if minimize_to_tray {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+        });
+
+    #[cfg(desktop)]
+    let builder = builder.on_window_event(|window, event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            let minimize_to_tray = window
+                .app_handle()
+                .try_state::<Arc<VaultStore>>()
+                .and_then(|v| v.get_preferences().ok())
+                .map(|p| p.minimize_to_tray)
+                .unwrap_or(true);
+            if minimize_to_tray {
+                api.prevent_close();
+                let _ = window.hide();
             }
-        })
+        }
+    });
+
+    builder
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
             commands::list_workspaces,
             commands::create_workspace,
             commands::update_workspace,
             commands::set_workspace_icon,
+            commands::set_workspace_icon_bytes,
             commands::delete_workspace,
             commands::list_channels,
             commands::list_all_channels,

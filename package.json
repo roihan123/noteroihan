@@ -6,9 +6,13 @@
   "description": "Fast, local-first Discord-style personal notes desktop app powered by Rust + Tauri v2",
   "scripts": {
     "dev": "vite",
+    "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "build": "tsc --noEmit && vite build",
     "tauri:build": "tauri build",
+    "android:init": "tauri android init",
+    "android:dev": "tauri android dev",
+    "android:build": "tauri android build --apk --target aarch64",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

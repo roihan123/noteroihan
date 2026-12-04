@@ -33,12 +33,13 @@ impl MediaVault {
     }
 
     /// Returns the platform-appropriate custom protocol URL for WebView consumption.
+    /// Windows (WebView2) and Android (Android WebView) both route custom schemes via `http://<scheme>.localhost/`.
     pub fn media_url_for(stored_name: &str) -> String {
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "android"))]
         {
             format!("http://nmedia.localhost/{}", stored_name)
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "android")))]
         {
             format!("nmedia://localhost/{}", stored_name)
         }

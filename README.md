@@ -1,6 +1,15 @@
 # Noteroihan
 
-A fast, local-first, Discord-style personal notes desktop app built with **Rust + Tauri v2 + SQLite (WAL & FTS5)** and **React 19 + TypeScript + Tailwind CSS v4**.
+A fast, local-first, Discord-style personal notes desktop & Android app built with **Rust + Tauri v2 + SQLite (WAL & FTS5)** and **React 19 + TypeScript + Tailwind CSS v4**.
+
+## Downloads (v2.0.0)
+
+| Platform | File | Size | Install |
+|---|---|---|---|
+| **Windows (x64)** | [Noteroihan_2.0.0_x64-setup.exe](https://github.com/roihan123/noteroihan/raw/main/releases/Noteroihan_2.0.0_x64-setup.exe) | 3.26 MB | Run the installer (automatically imports legacy v1 data safely) |
+| **Android (ARM64, Android 7.0+)** | [Noteroihan-2.0.0-arm64.apk](https://github.com/roihan123/noteroihan/raw/main/releases/Noteroihan-2.0.0-arm64.apk) | 15.62 MB | Download on phone, tap to install, and allow **Install unknown apps** |
+
+> Both apps run locally/offline on-device with their own SQLite database and media vault.
 
 ## Highlights
 
@@ -49,6 +58,7 @@ noteroihan/
 - **Windows**: `%APPDATA%\com.noteroihan.notes\` (`noteroihan.db`, `media/`, and `.pre-v2.*.db.bak` if migrated)
 - **macOS**: `~/Library/Application Support/com.noteroihan.notes/`
 - **Linux**: `~/.local/share/com.noteroihan.notes/`
+- **Android**: app-private storage under `com.noteroihan.notes` (`noteroihan.db` and `media/`)
 
 Legacy Electron v1 data (`%APPDATA%\noteroihan\` on Windows) is never modified or deleted during migration.
 
@@ -57,6 +67,7 @@ Legacy Electron v1 data (`%APPDATA%\noteroihan\` on Windows) is never modified o
 - **Node.js** 20+
 - **Rust** stable toolchain (`rustup`, `rustc`, `cargo`)
 - **Windows**: Microsoft C++ Build Tools (MSVC) and Edge WebView2 Runtime
+- **Android APK (optional)**: Android SDK, NDK, JDK 21 (e.g. Android Studio JBR), and `rustup target add aarch64-linux-android`
 
 ## Setup & Commands
 
@@ -81,6 +92,9 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
 # Build production desktop executable and installers (MSI + NSIS on Windows)
 npm run tauri:build
+
+# Build Android ARM64 release APK (sign with apksigner before sideloading)
+npm run android:build
 ```
 
-Production Windows bundles are written to `src-tauri/target/release/bundle/`.
+Production Windows bundles are written to `src-tauri/target/release/bundle/`. Android APKs are written to `src-tauri/gen/android/app/build/outputs/apk/universal/release/` (sign the unsigned release APK with Android SDK `apksigner` before sideloading on a device).

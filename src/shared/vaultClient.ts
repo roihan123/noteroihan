@@ -66,6 +66,52 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
+function isMobileUserAgent(): boolean {
+  return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+}
+
+async function shareOrDownloadMarkdown(filename: string, content: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    const file = new File([content], filename, { type: 'text/markdown' })
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+      await navigator.share({ title: filename, files: [file] })
+      return
+    }
+  }
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function pickBrowserFiles(options: { accept?: string; multiple?: boolean }): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    if (options.accept) input.accept = options.accept
+    if (options.multiple) input.multiple = true
+    input.style.display = 'none'
+    document.body.appendChild(input)
+
+    const cleanup = (): void => {
+      input.remove()
+    }
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files ?? [])
+      cleanup()
+      resolve(files)
+    })
+    input.addEventListener('cancel', () => {
+      cleanup()
+      resolve([])
+    })
+    input.click()
+  })
+}
+
 class TauriVaultAdapter implements VaultClient {
   readonly isDesktop = true
 
@@ -86,6 +132,17 @@ class TauriVaultAdapter implements VaultClient {
   }
 
   async pickAndSetWorkspaceIcon(id: number): Promise<Workspace | null> {
+    if (isMobileUserAgent()) {
+      const [file] = await pickBrowserFiles({ accept: 'image/*', multiple: false })
+      if (!file) return null
+      const bytes = Array.from(new Uint8Array(await file.arrayBuffer()))
+      return invoke<Workspace>('set_workspace_icon_bytes', {
+        id,
+        bytes,
+        originalName: file.name || 'icon.png',
+        mimeType: file.type || null
+      })
+    }
     const selected = await open({
       title: 'Choose Workspace Icon',
       multiple: false,
@@ -140,6 +197,23 @@ class TauriVaultAdapter implements VaultClient {
   }
 
   async pickAndStageFiles(): Promise<Attachment[]> {
+    if (isMobileUserAgent()) {
+      const files = await pickBrowserFiles({
+        accept: 'image/*,video/*,audio/*,.pdf,.txt,.md,.zip',
+        multiple: true
+      })
+      const staged: Attachment[] = []
+      for (const file of files) {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        const att = await this.stageAttachmentBytes(
+          bytes,
+          file.name || `file-${Date.now()}`,
+          file.type || undefined
+        )
+        staged.push(att)
+      }
+      return staged
+    }
     const selected = await open({
       title: 'Attach Files to Note',
       multiple: true,
@@ -185,6 +259,7 @@ class TauriVaultAdapter implements VaultClient {
     onLeave: () => void
     onDrop: (paths: string[]) => void
   }): Promise<() => void> {
+    if (isMobileUserAgent()) return () => {}
     const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
       if (event.payload.type === 'enter' || event.payload.type === 'over') {
         handlers.onEnter()
@@ -238,6 +313,17 @@ class TauriVaultAdapter implements VaultClient {
     channelId: number,
     channelName: string
   ): Promise<ExportResult | null> {
+    if (isMobileUserAgent()) {
+      const notes = await this.listNotes(channelId)
+      const md = `# #${channelName}\n\n${notes.map((n) => `### ${n.timestamp}\n\n${n.content}\n`).join('\n')}`
+      await shareOrDownloadMarkdown(`${channelName}.md`, md)
+      return {
+        path: `${channelName}.md`,
+        noteCount: notes.length,
+        fileCount: 1,
+        attachmentCount: notes.reduce((acc, n) => acc + n.attachments.length, 0)
+      }
+    }
     const destFile = await save({
       title: `Export #${channelName} as Markdown`,
       defaultPath: `${channelName}.md`,
@@ -251,6 +337,26 @@ class TauriVaultAdapter implements VaultClient {
     workspaceId: number,
     workspaceName: string
   ): Promise<ExportResult | null> {
+    if (isMobileUserAgent()) {
+      const channels = await this.listChannels(workspaceId)
+      const sections: string[] = []
+      let totalNotes = 0
+      for (const ch of channels) {
+        const notes = await this.listNotes(ch.id)
+        totalNotes += notes.length
+        sections.push(
+          `# ${workspaceName} / #${ch.name}\n\n${notes.map((n) => `### ${n.timestamp}\n\n${n.content}\n`).join('\n')}`
+        )
+      }
+      const slug = workspaceName.toLowerCase().replace(/\s+/g, '-') || 'workspace'
+      await shareOrDownloadMarkdown(`${slug}.md`, sections.join('\n---\n\n'))
+      return {
+        path: `${slug}.md`,
+        noteCount: totalNotes,
+        fileCount: channels.length,
+        attachmentCount: 0
+      }
+    }
     const destDir = await open({
       title: `Choose Folder to Export "${workspaceName}"`,
       directory: true,

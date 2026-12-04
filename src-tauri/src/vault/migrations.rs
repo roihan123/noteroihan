@@ -9,8 +9,14 @@ use crate::error::AppResult;
 use crate::media::{extract_legacy_file_urls, MediaVault};
 
 /// Resolves the legacy Electron v1 database path (`%APPDATA%\noteroihan\noteroihan.db` on Windows).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn legacy_electron_db_path() -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join("noteroihan").join("noteroihan.db"))
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn legacy_electron_db_path() -> Option<PathBuf> {
+    None
 }
 
 /// Safely copies the legacy Electron database into the Tauri data directory on first launch,
